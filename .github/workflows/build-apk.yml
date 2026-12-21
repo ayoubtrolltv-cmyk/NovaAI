@@ -15,13 +15,27 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
+      # Si le projet est encore dans un .zip déposé dans le dépôt, on le décompresse
+      - name: Décompresser le zip si besoin
+        run: |
+          if [ -z "$(find . -maxdepth 4 -name settings.gradle.kts | head -n1)" ]; then
+            find . -maxdepth 2 -name '*.zip' | while read -r z; do
+              echo "Décompression de $z"
+              unzip -q -o "$z" -d _unzipped
+            done
+          fi
+
       # Trouve automatiquement le dossier qui contient settings.gradle.kts
       # (à la racine du dépôt ou dans un sous-dossier comme nova-ai/)
       - name: Localiser le projet Android
         id: proj
         run: |
-          f=$(find . -maxdepth 3 -name settings.gradle.kts -not -path '*/node_modules/*' | head -n1)
-          if [ -z "$f" ]; then echo "settings.gradle.kts introuvable"; exit 1; fi
+          f=$(find . -maxdepth 5 -name settings.gradle.kts -not -path '*/node_modules/*' | head -n1)
+          if [ -z "$f" ]; then
+            echo "settings.gradle.kts introuvable. Fichiers présents dans le dépôt :"
+            find . -maxdepth 3 -not -path './.git/*' | head -50
+            exit 1
+          fi
           dir=$(dirname "$f")
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
           echo "Projet trouvé dans : $dir"
