@@ -64,11 +64,43 @@ jobs:
             "cmake;3.22.1" \
             "ndk;26.1.10909125"
 
-      - name: Compiler l'APK
+      # Bug du code : "override fun onBackPressed() = moveTaskToBack(true)" ne compile pas en Kotlin
+      # (renvoie un Boolean alors que la fonction doit renvoyer Unit). Corrigé ici automatiquement.
+      - name: Corriger MainActivity.kt
         working-directory: ${{ steps.proj.outputs.dir }}
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
+        run: |
+          f=app/src/main/java/com/nova/ai/MainActivity.kt
+          sed -i 's/override fun onBackPressed() = moveTaskToBack(true)/override fun onBackPressed() { moveTaskToBack(true) }/' "$f"
+          grep -n "onBackPressed" "$f"
+
+      - name: Compiler l'APK
+        shell: bash
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: gradle :app:assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      # En cas d'échec : affiche les vraies erreurs tout en haut de la page du build
+      - name: Résumé des erreurs
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Erreurs de compilation"
+            echo '```'
+            if [ -f build.log ]; then
+              grep -nE "^e: |error:|What went wrong|Execution failed|No version of NDK|not installed|FAILED" -A4 build.log | head -100
+            else
+              echo "Pas de log : l'échec est survenu avant la compilation."
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sauvegarder le log complet
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Publier l'APK
         uses: actions/upload-artifact@v4
